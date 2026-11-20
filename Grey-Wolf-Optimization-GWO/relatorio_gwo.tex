@@ -1,0 +1,146 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[margin=2.5cm]{geometry}
+
+% nomes em portugues (sem babel, para compilar em qualquer instalacao)
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\figurename}{Figura}
+\floatname{algorithm}{Algoritmo}
+\renewcommand{\algorithmicrequire}{\textbf{Entrada:}}
+\renewcommand{\algorithmicensure}{\textbf{Saída:}}
+\renewcommand{\algorithmicwhile}{\textbf{enquanto}}
+\renewcommand{\algorithmicdo}{\textbf{faça}}
+\renewcommand{\algorithmicfor}{\textbf{para}}
+\renewcommand{\algorithmicend}{\textbf{fim}}
+\renewcommand{\algorithmicif}{\textbf{se}}
+\renewcommand{\algorithmicthen}{\textbf{então}}
+\date{}
+\title{Grey Wolf Optimizer (GWO): explicação do algoritmo e resultados}
+\author{}
+
+\begin{document}
+\maketitle
+
+%--------------------------------------------------------------------
+\section{O algoritmo}
+O \emph{Grey Wolf Optimizer} (GWO), proposto por Mirjalili, Mirjalili e Lewis (2014), é uma
+meta-heurística de enxame inspirada na hierarquia social e na caça cooperativa dos lobos-cinzentos.
+A matilha é dividida em quatro níveis: os três melhores lobos da população são o
+$\alpha$, o $\beta$ e o $\delta$, que guiam a busca, e os demais são os lobos $\omega$, que seguem os líderes.
+
+\paragraph{Cerco da presa.} Cada lobo $\vec{X}$ é atraído por cada um dos três líderes
+$\vec{X}_k$, com $k\in\{\alpha,\beta,\delta\}$:
+\begin{align}
+  \vec{D}_k &= \left|\vec{C}_k \cdot \vec{X}_k - \vec{X}(t)\right|, \\
+  \vec{X}_k' &= \vec{X}_k - \vec{A}_k \cdot \vec{D}_k,
+\end{align}
+com os coeficientes
+\begin{equation}
+  \vec{A}_k = 2a\,\vec{r}_1 - a, \qquad \vec{C}_k = 2\,\vec{r}_2, \qquad
+  a = 2\left(1 - \frac{t}{T}\right),
+\end{equation}
+em que $\vec{r}_1,\vec{r}_2\sim U(0,1)$ são vetores aleatórios (sorteados de novo para cada
+líder e dimensão), $t$ é a iteração atual e $T$ o número máximo de iterações.
+
+\paragraph{Nova posição.} O lobo se move para a média das três posições sugeridas:
+\begin{equation}
+  \vec{X}(t+1) = \frac{\vec{X}_\alpha' + \vec{X}_\beta' + \vec{X}_\delta'}{3}.
+\end{equation}
+
+\paragraph{Exploração e explotação.} O parâmetro $a$ decai linearmente de $2$ a $0$.
+Com $|A|>1$ os lobos se afastam dos líderes (exploração global); com $|A|<1$ eles
+se aproximam (explotação local). O fator $\vec{C}\in[0,2]$ dá peso aleatório à
+posição do líder, o que ajuda a evitar mínimos locais.
+
+%--------------------------------------------------------------------
+\section{Pseudocódigo}
+\begin{algorithm}[h]
+\caption{Grey Wolf Optimizer}
+\begin{algorithmic}[1]
+\Require tamanho da população $N$, dimensão $d$, iterações máximas $T$, limiar de erro $\varepsilon$
+\Ensure melhor solução $\vec{X}_\alpha$
+\State Inicializar a população $\vec{X}_i$, $i=1,\dots,N$
+\State $t \gets 0$
+\While{$t < T$}
+  \For{$i = 1$ \textbf{até} $N$}
+    \State Calcular o erro $e_i = |f(\vec{X}_i) - f^*|$
+    \State Atualizar $\vec{X}_\alpha$, $\vec{X}_\beta$ e $\vec{X}_\delta$ (os três menores erros)
+  \EndFor
+  \If{$e_\alpha \le \varepsilon$} \Comment{critério de parada: erro mínimo}
+    \State \textbf{retornar} $t+1$ iterações
+  \EndIf
+  \State $a \gets 2\,(1 - t/T)$
+  \For{$i = 1$ \textbf{até} $N$}
+    \For{$j = 1$ \textbf{até} $d$}
+      \For{$k \in \{\alpha,\beta,\delta\}$}
+        \State $A \gets 2a\,r_1 - a$; \quad $C \gets 2\,r_2$
+        \State $D \gets |C\,X_{k,j} - X_{i,j}|$; \quad $X'_k \gets X_{k,j} - A\,D$
+      \EndFor
+      \State $X_{i,j} \gets (X'_\alpha + X'_\beta + X'_\delta)/3$
+    \EndFor
+  \EndFor
+  \State $t \gets t + 1$
+\EndWhile
+\State \textbf{retornar} NC \Comment{não convergiu em $T$ iterações}
+\end{algorithmic}
+\end{algorithm}
+
+%--------------------------------------------------------------------
+\section{Experimento}
+Replicou-se o experimento de Eberhart e Shi com população $N=30$, 30 rodadas por função,
+no máximo $T=10\,000$ iterações e parada por erro mínimo. A saída de cada rodada é o número
+de iterações até convergir (``NC'' se não convergiu). Não há truncamento das posições em
+$x_{\min}/x_{\max}$; os intervalos servem apenas para sortear a população inicial.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Função & Dimensão & Limiar de erro & Inicialização & $f^*$ \\
+\midrule
+Sphere        & 30 & 0,05  & $[50,100]$    & 0 \\
+Rosenbrock    & 30 & 100   & $[15,30]$     & 0 \\
+Rastrigin     & 30 & 100   & $[2{,}56;5{,}12]$ & 0 \\
+Griewank      & 30 & 0,05  & $[300,600]$   & 0 \\
+Schaffer F6   & 2  & 0,001 & $[15,30]$     & 0 \\
+Ackley        & 30 & 5     & $[16,32]$     & 0 \\
+EggHolder     & 2  & 0,001 & $[256,512]$   & $-959{,}64$ \\
+\bottomrule
+\end{tabular}
+\caption{Configuração das funções-teste. O GWO minimiza o erro $|f-f^*|$.}
+\end{table}
+
+%--------------------------------------------------------------------
+\section{Testes estatísticos}
+Com as 30 rodadas de cada uma das 7 funções do GWO (``NC'' contado como $10\,000$ iterações),
+aplicou-se o teste de Friedman tomando cada função como um grupo ($k=7$, $n=30$) e, depois,
+as múltiplas comparações par a par (\texttt{friedmanmc}, pacote \texttt{pgirmess}) com
+$\alpha=0{,}05$. Grupos: 1 = Sphere, 2 = Rosenbrock, 3 = Rastrigin, 4 = Griewank,
+5 = Schaffer F6, 6 = Ackley, 7 = EggHolder.
+
+\paragraph{Friedman.} $\chi^2 = 86,0$, $\mathrm{gl}=6$, $p$-value $<2{,}2\times10^{-16}$.
+Rejeita-se a hipótese de que as funções têm o mesmo desempenho.
+
+\paragraph{Múltiplas comparações.} Dois grupos diferem quando \emph{obs.dif} (diferença entre
+as somas de postos) excede a diferença crítica, que aqui vale 50,84.
+
+\begin{table}[ht]
+\centering
+\small
+\input{tab_mc.tex}
+\caption{Comparações par a par (saída do \texttt{friedmanmc}): diferença entre somas de postos e $p$-value (diferença crítica 50,84).}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{boxplot_gwo.png}
+\caption{Iterações até convergir por função (1 a 7), em escala logarítmica; NC contado como 10\,000.}
+\end{figure}
+
+\end{document}
