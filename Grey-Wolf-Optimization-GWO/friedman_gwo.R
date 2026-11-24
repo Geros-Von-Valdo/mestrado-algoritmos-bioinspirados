@@ -1,28 +1,99 @@
-# Friedman do GWO - mesmo formato do script do professor
-# l1..l7 = iteracoes das 30 rodadas de cada funcao (NC = nao convergiu = 10000)
-# l1=Sphere l2=Rosenbrock l3=Rastrigin l4=Griewank l5=Schaffer F6 l6=Ackley l7=EggHolder
+# =============================================================================
+# Friedman POR FUNCAO entre os algoritmos (aba GWO) - mesmo metodo do professor:
+#   friedman.test()  +  friedmanmc() (pgirmess)
+#
+# Modular: le os resultados direto da planilha. Quando os colegas atualizarem
+# as abas (ex.: EggHolder com erro <= 0,01), basta rodar de novo:
+#     Rscript friedman_gwo.R  [planilha.xlsx]
+#
+# Saidas:
+#   friedman_por_funcao.csv  -> estatistica, gl e p-value de cada funcao
+#   comparacoes_multiplas.csv -> friedmanmc de cada funcao
+#   boxplot_funcoes.png      -> uma imagem com os 7 boxplots (5 algoritmos cada)
+# =============================================================================
 
-l1<-c(69,61,67,63,65,68,62,60,66,64,61,66,70,68,68,58,64,74,64,62,65,62,67,72,63,63,66,62,63,64)  # Sphere
-l2<-c(59,64,55,68,52,63,53,61,55,54,68,63,57,49,64,77,58,64,66,57,58,79,72,59,63,56,50,60,552,55)  # Rosenbrock
-l3<-c(112,112,135,91,66,154,160,87,124,64,773,60,90,54,56,132,91,68,96,75,175,432,49,73,162,79,83,68,136,72)  # Rastrigin
-l4<-c(70,67,69,66,226,66,64,71,67,93,167,58,75,75,105,66,192,84,118,69,67,85,156,172,66,107,72,61,71,133)  # Griewank
-l5<-c(47,527,107,91,47,29,286,1180,29,125,329,304,200,10000,644,18,53,19,789,69,18,103,95,154,74,38,23,35,55,43)  # Schaffer F6
-l6<-c(72,51,47,64,10000,43,39,34,66,107,48,10000,33,59,40,35,39,52,45,136,255,35,116,46,52,77,143,73,205,41)  # Ackley
-l7<-c(10000,10000,10000,1497,10000,5845,10000,8005,10000,10000,10000,10000,6441,1043,10000,10000,10000,2068,10000,10000,10000,10000,10000,10000,10000,10000,10000,10000,10000,10000)  # EggHolder
+# ------------------------------ configuracao ---------------------------------
+args       <- commandArgs(trailingOnly = TRUE)
+PLANILHA   <- if (length(args) >= 1) args[1] else "Algoritmos-TabelaResultados.xlsx"
+ALGORITMOS <- c("COA", "HHO", "GWO", "SMA", "CSA")   # WOA fora (nao foi feito)
+LINHAS     <- 4:33                                    # 30 rodadas
+COLUNAS    <- 2:8                                     # B..H = 7 funcoes
+FUNCOES    <- c("Sphere (0,05)", "Rosenbrock (100)", "Rastrigin (100)",
+                "Griewank (0,05)", "Schaffer F6 (0,001)", "Ackley (5)",
+                "EggHolder")
+VALOR_NC   <- 10000                                   # NC conta como 10.000
+ALFA       <- 0.05
 
-if (!require(pgirmess)) {
-  install.packages('pgirmess', repos = 'https://cloud.r-project.org')
-  library(pgirmess)
+# ------------------------------ pacotes --------------------------------------
+library(readxl)
+if (!requireNamespace("pgirmess", quietly = TRUE)) {
+  # se o pgirmess nao instalar, usa a copia identica da funcao (pgirmess 2.0.3)
+  friedmanmc <- function(y, alpha = 0.05) {
+    groups <- factor(c(col(y))); blocks <- factor(c(row(y)))
+    N <- length(levels(blocks)); k <- length(levels(groups))
+    mat <- t(apply(y, 1, rank)); sumrank <- colSums(mat)
+    names(sumrank) <- colnames(y)
+    dif <- NULL; noms <- NULL
+    for (i in 1:(k - 1)) for (j in (i + 1):k) {
+      dif  <- c(dif, abs(sumrank[i] - sumrank[j]))
+      noms <- c(noms, paste(names(sumrank)[i], names(sumrank)[j], sep = "-"))
+    }
+    names(dif) <- noms
+    crit <- qnorm(alpha / (k * (k - 1)), lower.tail = FALSE) * sqrt((N * k * (k + 1)) / 6)
+    pval <- pmin(pnorm(-abs(dif), sd = sqrt(N * k * (k + 1) / 6)) * k * (k + 1), 1)
+    list(dif.com = data.frame(obs.dif = dif, critical.dif = crit,
+                              stat.signif = dif > crit, p.value = pval))
+  }
+} else library(pgirmess)
+
+# ------------------------------ leitura --------------------------------------
+le_aba <- function(aba) {
+  bruto <- read_excel(PLANILHA, sheet = aba, col_names = FALSE,
+                      range = "A1:H33", col_types = "text", .name_repair = "minimal")
+  m <- as.matrix(bruto[LINHAS, COLUNAS])
+  num <- suppressWarnings(matrix(as.numeric(m), nrow = nrow(m)))
+  ruins <- is.na(num) & m != "NC"
+  if (any(ruins, na.rm = TRUE))
+    message(sprintf("[%s] valores nao numericos tratados como NC: %s", aba,
+                    paste(unique(m[which(ruins)]), collapse = ", ")))
+  num[is.na(num)] <- VALOR_NC
+  num
 }
+dados <- lapply(ALGORITMOS, le_aba); names(dados) <- ALGORITMOS
 
-testar <-cbind(l1,l2,l3,l4,l5,l6,l7)
+# ------------------------------ testes ---------------------------------------
+tab_f <- NULL; tab_mc <- NULL
+for (f in seq_along(FUNCOES)) {
+  testar <- sapply(ALGORITMOS, function(a) dados[[a]][, f])   # 30 x 5
+  ft <- friedman.test(testar)
+  mc <- friedmanmc(testar, alpha = ALFA)$dif.com
+  ranks <- colMeans(t(apply(testar, 1, rank)))
 
-print(friedman.test(testar))
+  cat("\n=====", FUNCOES[f], "=====\n"); print(ft); print(mc)
 
-print(friedmanmc(testar))
+  tab_f <- rbind(tab_f, data.frame(
+    Funcao = FUNCOES[f], Qui2 = unname(ft$statistic), gl = unname(ft$parameter),
+    p.value = ft$p.value,
+    Ranks = paste(sprintf("%s=%.2f", ALGORITMOS, ranks), collapse = "; "),
+    Mediana_GWO = median(testar[, "GWO"]),
+    NC_GWO = sum(testar[, "GWO"] >= VALOR_NC)))
+  tab_mc <- rbind(tab_mc, data.frame(Funcao = FUNCOES[f], Par = rownames(mc),
+                                     mc, row.names = NULL))
+}
+write.csv(tab_f,  "friedman_por_funcao.csv",   row.names = FALSE)
+write.csv(tab_mc, "comparacoes_multiplas.csv", row.names = FALSE)
 
-png("boxplot_gwo.png", width = 900, height = 600)
-boxplot(l1,l2,l3,l4,l5,l6,l7, log = 'y',
-        names = 1:7, xlab = "função (1 a 7)",
-        ylab = "Iterações (NC = 10000)", main = "GWO")
+# ------------------------------ boxplot --------------------------------------
+png("boxplot_funcoes.png", width = 1600, height = 900, res = 120)
+par(mfrow = c(2, 4), mar = c(3, 4, 3, 1))
+for (f in seq_along(FUNCOES)) {
+  testar <- sapply(ALGORITMOS, function(a) dados[[a]][, f])
+  boxplot(testar, log = "y", main = FUNCOES[f], ylab = "Iteracoes (NC = 10000)",
+          col = ifelse(ALGORITMOS == "GWO", "grey60", "white"), las = 1, cex.axis = 0.85)
+}
+plot.new()
+legend("center", bty = "n", cex = 1.1,
+       legend = c("Eixo y em escala log", "NC contado como 10.000",
+                  "GWO destacado em cinza", "WOA nao incluido"))
 dev.off()
+cat("\nArquivos gerados: friedman_por_funcao.csv, comparacoes_multiplas.csv, boxplot_funcoes.png\n")

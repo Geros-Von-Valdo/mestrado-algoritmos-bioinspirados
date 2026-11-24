@@ -8,7 +8,11 @@
  *  truncadas. Os intervalos abaixo sao usados SO para sortear a populacao inicial.
  *
  * Compilar:  gcc -O2 -o gwo gwo.c -lm
- * Executar:  ./gwo [semente]        (gera gwo_resultados.csv)
+ * Executar:  ./gwo [semente] [funcoes]      (gera gwo_resultados.csv)
+ *   funcoes = lista de 1 a 7 separada por virgula (padrao: todas)
+ *   ex.: ./gwo 20261124 7     -> roda so o EggHolder
+ *
+ * Historico: EggHolder refeito com erro <= 0,01 (antes 0,001), conforme Post 3.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,7 +103,7 @@ static const Problema PROB[NFUNC] = {
     { "Griewank (0.05)",        griewank,    30,  300.0,  600.0, 0.05,   0.0 },
     { "Schaffer`s F6 (0.001)",  schaffer_f6,  2,   15.0,   30.0, 0.001,  0.0 },
     { "Ackley (5)",             ackley,      30,   16.0,   32.0, 5.0,    0.0 },
-    { "EggHolder (0.001)",      eggholder,    2,  256.0,  512.0, 0.001, -959.6406627106155 }
+    { "EggHolder (0.01)",       eggholder,    2,  256.0,  512.0, 0.01,  -959.6406627106155 }
 };
 
 /* ------------------------------- GWO ------------------------------------ */
@@ -156,11 +160,23 @@ int main(int argc, char **argv) {
     uint64_t semente = (argc > 1) ? strtoull(argv[1], NULL, 10) : (uint64_t)time(NULL);
     seed_rng(semente);
 
+    /* funcoes a executar (padrao: todas) */
+    int usar[NFUNC];
+    for (int f = 0; f < NFUNC; f++) usar[f] = (argc <= 2);
+    if (argc > 2) {
+        char buf[64]; strncpy(buf, argv[2], sizeof(buf) - 1); buf[sizeof(buf) - 1] = 0;
+        for (char *t = strtok(buf, ","); t; t = strtok(NULL, ",")) {
+            int k = atoi(t);
+            if (k >= 1 && k <= NFUNC) usar[k - 1] = 1;
+        }
+    }
+
     static int res[RODADAS][NFUNC];
     printf("GWO | POP=%d RODADAS=%d MAX_IT=%d | semente=%llu\n\n",
            POP, RODADAS, MAX_IT, (unsigned long long)semente);
 
     for (int f = 0; f < NFUNC; f++) {
+        if (!usar[f]) continue;
         for (int r = 0; r < RODADAS; r++) res[r][f] = gwo(&PROB[f]);
         int ok = 0; double soma = 0;
         for (int r = 0; r < RODADAS; r++) if (res[r][f] > 0) { ok++; soma += res[r][f]; }
@@ -172,11 +188,12 @@ int main(int argc, char **argv) {
     FILE *fp = fopen("gwo_resultados.csv", "w");
     if (!fp) { perror("gwo_resultados.csv"); return 1; }
     fprintf(fp, "Rodada");
-    for (int f = 0; f < NFUNC; f++) fprintf(fp, ",%s", PROB[f].nome);
+    for (int f = 0; f < NFUNC; f++) if (usar[f]) fprintf(fp, ",%s", PROB[f].nome);
     fprintf(fp, "\n");
     for (int r = 0; r < RODADAS; r++) {
         fprintf(fp, "%d", r + 1);
         for (int f = 0; f < NFUNC; f++) {
+            if (!usar[f]) continue;
             if (res[r][f] > 0) fprintf(fp, ",%d", res[r][f]); else fprintf(fp, ",NC");
         }
         fprintf(fp, "\n");
