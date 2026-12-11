@@ -1,12 +1,15 @@
 # Atividade 2 - Analise comparativa dos 6 cenarios do Algoritmo Genetico
 # Teste de Friedman + pos-teste par-a-par (friedmanmc), igual ao script
-# de exemplo do professor, so que lendo os dados de results.csv em vez
+# de exemplo do professor, so que lendo os dados de resultados/results.csv em vez
 # de vetores digitados na mao.
 
 if (!require(pgirmess)) install.packages("pgirmess")
 library(pgirmess)
 
-dados <- read.csv("results.csv")
+RES <- "resultados"   # pasta com os dados e as saidas
+dir.create(RES, showWarnings = FALSE)
+
+dados <- read.csv(file.path(RES, "results.csv"))
 
 # Rotulo de cada cenario (A1..A6), na ordem da tabela do enunciado
 dados$cenario <- paste0(
@@ -35,7 +38,7 @@ resumo <- data.frame(
   maximo  = apply(mat, 2, max)
 )
 print(resumo)
-write.csv(resumo, "resumo_cenarios.csv", row.names = FALSE)
+write.csv(resumo, file.path(RES, "resumo_cenarios.csv"), row.names = FALSE)
 
 # --- Teste de Friedman (compara os 6 cenarios simultaneamente) ---
 ft <- friedman.test(mat)
@@ -46,7 +49,7 @@ pos_teste <- friedmanmc(mat)
 print(pos_teste)
 
 # --- Boxplot Melhorado ---
-png("boxplot_cenarios.png", width = 900, height = 650)
+png(file.path(RES, "boxplot_cenarios.png"), width = 900, height = 650)
 
 # 1. Ajusta as margens do gráfico: c(embaixo, esquerda, cima, direita)
 # Aumentamos a margem de baixo (para 10) para caber o texto na vertical sem cortar
@@ -76,5 +79,5 @@ legend("topright",
 
 dev.off()
 
-cat("\nResumo salvo em resumo_cenarios.csv\n")
-cat("Boxplot salvo em boxplot_cenarios.png\n")
+cat("\nResumo salvo em resultados/resumo_cenarios.csv\n")
+cat("Boxplot salvo em resultados/boxplot_cenarios.png\n")

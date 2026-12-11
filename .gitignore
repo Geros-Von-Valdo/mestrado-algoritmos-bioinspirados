@@ -1,0 +1,20 @@
+# binarios compilados
+ga
+gwo
+*.exe
+*.o
+a.out
+
+# R / Python / editores
+.Rhistory
+.RData
+.Rproj.user/
+__pycache__/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+# arquivos temporarios do Excel e do sistema
+~$*.xlsx
+.DS_Store
+Thumbs.db

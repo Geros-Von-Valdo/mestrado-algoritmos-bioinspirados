@@ -8,13 +8,20 @@
  *  truncadas. Os intervalos abaixo sao usados SO para sortear a populacao inicial.
  *
  * Compilar:  gcc -O2 -o gwo gwo.c -lm
- * Executar:  ./gwo [semente] [funcoes]      (gera gwo_resultados.csv)
+ * Executar:  ./gwo [semente] [funcoes]      (gera resultados/gwo_resultados.csv)
  *   funcoes = lista de 1 a 7 separada por virgula (padrao: todas)
  *   ex.: ./gwo 20261124 7     -> roda so o EggHolder
  *
  * Historico: EggHolder refeito com erro <= 0,01 (antes 0,001), conforme Post 3.
  */
 #include <stdio.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define MKDIR(p) mkdir(p, 0755)
+#endif
 #include <stdlib.h>
 #include <math.h>
 #include <stdint.h>
@@ -185,8 +192,9 @@ int main(int argc, char **argv) {
         if (ok) printf("%.2f\n", soma / ok);
     }
 
-    FILE *fp = fopen("gwo_resultados.csv", "w");
-    if (!fp) { perror("gwo_resultados.csv"); return 1; }
+    MKDIR("resultados");   /* ignora erro se a pasta ja existe */
+    FILE *fp = fopen("resultados/gwo_resultados.csv", "w");
+    if (!fp) { perror("resultados/gwo_resultados.csv"); return 1; }
     fprintf(fp, "Rodada");
     for (int f = 0; f < NFUNC; f++) if (usar[f]) fprintf(fp, ",%s", PROB[f].nome);
     fprintf(fp, "\n");
@@ -199,6 +207,6 @@ int main(int argc, char **argv) {
         fprintf(fp, "\n");
     }
     fclose(fp);
-    printf("\nResultados por rodada salvos em gwo_resultados.csv\n");
+    printf("\nResultados por rodada salvos em resultados/gwo_resultados.csv\n");
     return 0;
 }

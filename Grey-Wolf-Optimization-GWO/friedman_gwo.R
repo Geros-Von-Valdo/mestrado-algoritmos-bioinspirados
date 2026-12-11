@@ -5,8 +5,9 @@
 # Modular: le os resultados direto da planilha. Quando os colegas atualizarem
 # as abas (ex.: EggHolder com erro <= 0,01), basta rodar de novo:
 #     Rscript friedman_gwo.R  [planilha.xlsx]
+# (rodar de dentro da pasta Grey-Wolf-Optimization-GWO)
 #
-# Saidas:
+# Saidas (na pasta resultados/):
 #   friedman_por_funcao.csv  -> estatistica, gl e p-value de cada funcao
 #   comparacoes_multiplas.csv -> friedmanmc de cada funcao
 #   boxplot_funcoes.png      -> uma imagem com os 7 boxplots (5 algoritmos cada)
@@ -14,7 +15,8 @@
 
 # ------------------------------ configuracao ---------------------------------
 args       <- commandArgs(trailingOnly = TRUE)
-PLANILHA   <- if (length(args) >= 1) args[1] else "Algoritmos-TabelaResultados.xlsx"
+RES        <- "resultados"   # pasta com a planilha e as saidas
+PLANILHA   <- if (length(args) >= 1) args[1] else file.path(RES, "Algoritmos-TabelaResultados-GWO-corrigido.xlsx")
 ALGORITMOS <- c("COA", "HHO", "GWO", "SMA", "CSA")   # WOA fora (nao foi feito)
 LINHAS     <- 4:33                                    # 30 rodadas
 COLUNAS    <- 2:8                                     # B..H = 7 funcoes
@@ -80,20 +82,24 @@ for (f in seq_along(FUNCOES)) {
   tab_mc <- rbind(tab_mc, data.frame(Funcao = FUNCOES[f], Par = rownames(mc),
                                      mc, row.names = NULL))
 }
-write.csv(tab_f,  "friedman_por_funcao.csv",   row.names = FALSE)
-write.csv(tab_mc, "comparacoes_multiplas.csv", row.names = FALSE)
+dir.create(RES, showWarnings = FALSE)
+write.csv(tab_f,  file.path(RES, "friedman_por_funcao.csv"),   row.names = FALSE)
+write.csv(tab_mc, file.path(RES, "comparacoes_multiplas.csv"), row.names = FALSE)
 
 # ------------------------------ boxplot --------------------------------------
-png("boxplot_funcoes.png", width = 1600, height = 900, res = 120)
-par(mfrow = c(2, 4), mar = c(3, 4, 3, 1))
-for (f in seq_along(FUNCOES)) {
-  testar <- sapply(ALGORITMOS, function(a) dados[[a]][, f])
-  boxplot(testar, log = "y", main = FUNCOES[f], ylab = "Iteracoes (NC = 10000)",
-          col = ifelse(ALGORITMOS == "GWO", "grey60", "white"), las = 1, cex.axis = 0.85)
-}
-plot.new()
-legend("center", bty = "n", cex = 1.1,
-       legend = c("Eixo y em escala log", "NC contado como 10.000",
-                  "GWO destacado em cinza", "WOA nao incluido"))
-dev.off()
-cat("\nArquivos gerados: friedman_por_funcao.csv, comparacoes_multiplas.csv, boxplot_funcoes.png\n")
+library(ggplot2)
+TITULOS <- FUNCOES; TITULOS[7] <- "EggHolder (0,01)"
+longo <- do.call(rbind, lapply(seq_along(FUNCOES), function(f)
+  do.call(rbind, lapply(ALGORITMOS, function(a)
+    data.frame(Funcao = TITULOS[f], Algoritmo = a, Iteracoes = dados[[a]][, f])))))
+longo <- longo[longo$Iteracoes < VALOR_NC, ]   # NC fica fora do grafico (como na figura da turma)
+longo$Algoritmo <- factor(longo$Algoritmo, levels = sort(ALGORITMOS))
+g <- ggplot(longo, aes(Algoritmo, Iteracoes)) +
+  geom_boxplot() +
+  facet_wrap(~ Funcao, scales = "free_y", ncol = 3) +
+  labs(title = "Comparação dos tempos de convergência",
+       x = "Algoritmo", y = "Número de Iterações",
+       caption = "Rodadas NC não exibidas") +
+  theme_bw()
+ggsave(file.path(RES, "boxplot_funcoes.png"), g, width = 9, height = 6, dpi = 150)
+cat("\nArquivos gerados em resultados/: friedman_por_funcao.csv, comparacoes_multiplas.csv, boxplot_funcoes.png\n")

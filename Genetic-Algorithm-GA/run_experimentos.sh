@@ -1,6 +1,6 @@
 #!/bin/bash
 # Roda os 6 cenarios da Atividade 2 (30 rodadas cada) e grava tudo em
-# results.csv, no formato que analise.R espera.
+# resultados/results.csv, no formato que analise.R espera.
 #
 # Uso:
 #   gcc -std=c99 -O2 -o ga ga.c
@@ -8,7 +8,7 @@
 set -e
 
 BIN=./ga
-OUT=results.csv
+OUT=resultados/results.csv
 RUNS=30
 
 if [ ! -x "$BIN" ]; then
@@ -17,6 +17,7 @@ if [ ! -x "$BIN" ]; then
   exit 1
 fi
 
+mkdir -p resultados
 rm -f "$OUT"
 
 # selecao      pop  geracoes    (cenario correspondente na tabela da Atividade 2)
